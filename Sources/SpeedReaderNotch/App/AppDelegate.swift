@@ -45,10 +45,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { [weak self] in
             do {
                 // Parsing a whole book takes a moment; keep it off the main thread.
-                let tokens = try await Task.detached(priority: .userInitiated) {
-                    try parser.parse(book: book).allTokens()
+                let (tokens, markers) = try await Task.detached(priority: .userInitiated) {
+                    try parser.parse(book: book).tokenizedContent()
                 }.value
-                self?.didLoad(book: book, tokens: tokens)
+                self?.didLoad(book: book, tokens: tokens, markers: markers)
             } catch {
                 NSLog("Failed to open \(book.title): \(error.localizedDescription)")
                 self?.showOpenFailure(book: book, error: error)
@@ -56,10 +56,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func didLoad(book: Book, tokens: [WordToken]) {
+    private func didLoad(book: Book, tokens: [WordToken], markers: [ChapterMarker]) {
         currentBookID = book.id
         progressStore.lastOpenedBookID = book.id
-        engine.load(tokens: tokens, startingAt: progressStore.position(for: book.id))
+        engine.load(tokens: tokens, markers: markers, startingAt: progressStore.position(for: book.id))
     }
 
     private func showOpenFailure(book: Book, error: Error) {

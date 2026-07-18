@@ -20,13 +20,15 @@ struct NotchGeometry {
         return CGSize(width: 200, height: 32)
     }
 
-    /// Window frame for the bar, centered on the notch, in screen coordinates.
-    /// The window is always tall enough for the expanded state; the SwiftUI
-    /// content inside animates between collapsed and expanded heights.
+    /// Window frame for the bar, in screen coordinates. The bar is exactly
+    /// the notch's width and grows downward from it: word strip below the
+    /// notch, then (on hover) the expanded controls. The window is always
+    /// tall enough for the expanded state; the SwiftUI content inside
+    /// animates between collapsed and expanded heights.
     static func panelFrame(on screen: NSScreen, settings: AppSettings) -> NSRect {
         let notch = notchSize(on: screen)
         let width = notch.width + settings.barExtraWidth
-        let height = notch.height + settings.barExtraHeight + settings.expandedPanelHeight
+        let height = notch.height + settings.wordAreaHeight + settings.expandedPanelHeight
         return NSRect(
             x: screen.frame.midX - width / 2,
             y: screen.frame.maxY - height,
@@ -35,8 +37,8 @@ struct NotchGeometry {
         )
     }
 
-    /// Height of the visible bar when collapsed (notch + configured padding).
+    /// Height of the visible bar when collapsed (notch + word strip).
     static func collapsedBarHeight(on screen: NSScreen, settings: AppSettings) -> CGFloat {
-        notchSize(on: screen).height + settings.barExtraHeight
+        notchSize(on: screen).height + settings.wordAreaHeight
     }
 }

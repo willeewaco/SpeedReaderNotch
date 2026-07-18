@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// The black bar that visually extends the notch. Collapsed it shows the
-/// RSVP word beside the notch; on hover it grows downward to reveal controls.
-/// Click anywhere on the bar to play/pause.
+/// The black bar that visually extends the notch downward, slightly wider
+/// than the notch itself. The top portion sits behind the notch's dead
+/// pixels and the current word shows in a strip just below. On hover the bar
+/// grows further down to reveal controls. Click anywhere to play/pause.
 struct NotchBarView: View {
     @ObservedObject var engine: RSVPEngine
     @ObservedObject var settings: AppSettings
@@ -10,6 +11,10 @@ struct NotchBarView: View {
     @State private var isHovered = false
 
     private var theme: Theme { Theme(settings: settings) }
+
+    private var notchHeight: CGFloat {
+        NotchGeometry.notchSize(on: NSScreen.main ?? NSScreen.screens[0]).height
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -20,7 +25,12 @@ struct NotchBarView: View {
 
     private var bar: some View {
         VStack(spacing: 0) {
-            collapsedRow
+            // Behind the physical notch — nothing visible renders here.
+            Color.clear.frame(height: notchHeight)
+
+            WordDisplayView(engine: engine, settings: settings)
+                .frame(height: settings.wordAreaHeight)
+
             if isHovered {
                 ExpandedControlsView(engine: engine, settings: settings)
                     .frame(height: settings.expandedPanelHeight)
@@ -42,19 +52,6 @@ struct NotchBarView: View {
                 isHovered = hovering
             }
         }
-    }
-
-    /// Rewind button | word display | play state hint — laid out around the notch.
-    private var collapsedRow: some View {
-        HStack(spacing: 0) {
-            RewindButton(engine: engine, settings: settings)
-                .frame(width: settings.barExtraWidth / 2)
-            // The physical notch occupies the center; keep it clear.
-            Spacer()
-            WordDisplayView(engine: engine, settings: settings)
-                .frame(width: settings.barExtraWidth / 2)
-        }
-        .frame(height: NotchGeometry.collapsedBarHeight(on: NSScreen.main ?? NSScreen.screens[0], settings: settings))
     }
 }
 
@@ -111,5 +108,8 @@ struct WordDisplayView: View {
         }
         .font(theme.wordFont)
         .lineLimit(1)
+        .minimumScaleFactor(0.5)   // long words shrink rather than clip
+        .offset(x: settings.wordAnchorOffset)
+        .padding(.horizontal, 10)
     }
 }

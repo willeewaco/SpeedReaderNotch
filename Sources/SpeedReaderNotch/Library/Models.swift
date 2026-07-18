@@ -26,4 +26,27 @@ struct ParsedBook {
     func allTokens() -> [WordToken] {
         Tokenizer.tokenize(paragraphs: chapters.flatMap(\.paragraphs))
     }
+
+    /// Token stream plus where each chapter starts in it — the engine uses
+    /// the markers for the table of contents and chapter jumps.
+    func tokenizedContent() -> (tokens: [WordToken], markers: [ChapterMarker]) {
+        var tokens: [WordToken] = []
+        var markers: [ChapterMarker] = []
+        for (index, chapter) in chapters.enumerated() {
+            let chapterTokens = Tokenizer.tokenize(paragraphs: chapter.paragraphs)
+            guard !chapterTokens.isEmpty else { continue }
+            markers.append(ChapterMarker(
+                title: chapter.title ?? "Chapter \(index + 1)",
+                tokenStart: tokens.count
+            ))
+            tokens += chapterTokens
+        }
+        return (tokens, markers)
+    }
+}
+
+/// A chapter's position in the flattened token stream.
+struct ChapterMarker: Equatable {
+    let title: String
+    let tokenStart: Int
 }

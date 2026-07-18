@@ -1,8 +1,9 @@
 import AppKit
 
-/// Status-bar item: quick transport controls and the book library picker.
+/// Status-bar item: quick transport controls, the book library picker, and
+/// the current book's table of contents.
 @MainActor
-final class MenuBarController: NSObject {
+final class MenuBarController: NSObject, NSMenuDelegate {
 
     private let statusItem: NSStatusItem
     private let engine: RSVPEngine
@@ -41,6 +42,13 @@ final class MenuBarController: NSObject {
         let openBook = NSMenuItem(title: "Open Book", action: nil, keyEquivalent: "")
         openBook.submenu = buildBookSubmenu()
         menu.addItem(openBook)
+
+        // Rebuilt on every open (menuNeedsUpdate) so it tracks the loaded book.
+        let chapters = NSMenuItem(title: "Chapters", action: nil, keyEquivalent: "")
+        let chaptersMenu = NSMenu()
+        chaptersMenu.delegate = self
+        chapters.submenu = chaptersMenu
+        menu.addItem(chapters)
 
         menu.addItem(.separator())
         menu.addItem(makeItem("Quit SpeedReaderNotch", action: #selector(quit), keyEquivalent: "q"))
@@ -82,5 +90,28 @@ final class MenuBarController: NSObject {
     @objc private func openBook(_ sender: NSMenuItem) {
         guard books.indices.contains(sender.tag) else { return }
         onSelectBook(books[sender.tag])
+    }
+
+    // MARK: Chapters submenu
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let markers = engine.chapterMarkers
+        guard !markers.isEmpty else {
+            menu.addItem(NSMenuItem(title: "No chapters", action: nil, keyEquivalent: ""))
+            return
+        }
+        let current = engine.currentChapterIndex
+        for (index, marker) in markers.enumerated() {
+            let item = NSMenuItem(title: marker.title, action: #selector(jumpToChapter(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = index
+            item.state = index == current ? .on : .off
+            menu.addItem(item)
+        }
+    }
+
+    @objc private func jumpToChapter(_ sender: NSMenuItem) {
+        engine.jump(toChapter: sender.tag)
     }
 }

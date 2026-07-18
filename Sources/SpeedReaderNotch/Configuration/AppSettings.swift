@@ -35,11 +35,13 @@ final class AppSettings: ObservableObject {
         static let fontName = ""                     // "" = system font
         static let fontSize: Double = 21
 
-        // Notch bar geometry
+        // Notch bar geometry — the bar extends downward from the notch,
+        // slightly wider than the notch itself.
         static let notchBackgroundColorHex = "#000000"
-        static let barExtraWidth: Double = 240       // points added beside the physical notch
-        static let barExtraHeight: Double = 4        // points added below the physical notch
-        static let expandedPanelHeight: Double = 110
+        static let barExtraWidth: Double = 50        // points added beside the notch (split between sides)
+        static let wordAreaHeight: Double = 36       // strip below the notch where the word shows
+        static let wordAnchorOffset: Double = -17    // shift of the ORP anchor from center, in points (~1.5 characters left)
+        static let expandedPanelHeight: Double = 124
         static let bottomCornerRadius: Double = 14
 
         // Animation / interaction
@@ -63,7 +65,8 @@ final class AppSettings: ObservableObject {
         static let fontSize = "fontSize"
         static let notchBackgroundColorHex = "notchBackgroundColorHex"
         static let barExtraWidth = "barExtraWidth"
-        static let barExtraHeight = "barExtraHeight"
+        static let wordAreaHeight = "wordAreaHeight"
+        static let wordAnchorOffset = "wordAnchorOffset"
         static let expandedPanelHeight = "expandedPanelHeight"
         static let bottomCornerRadius = "bottomCornerRadius"
         static let expandAnimationDuration = "expandAnimationDuration"
@@ -128,8 +131,11 @@ final class AppSettings: ObservableObject {
     @Published var barExtraWidth: Double {
         didSet { defaults.set(barExtraWidth, forKey: Key.barExtraWidth) }
     }
-    @Published var barExtraHeight: Double {
-        didSet { defaults.set(barExtraHeight, forKey: Key.barExtraHeight) }
+    @Published var wordAreaHeight: Double {
+        didSet { defaults.set(wordAreaHeight, forKey: Key.wordAreaHeight) }
+    }
+    @Published var wordAnchorOffset: Double {
+        didSet { defaults.set(wordAnchorOffset, forKey: Key.wordAnchorOffset) }
     }
     @Published var expandedPanelHeight: Double {
         didSet { defaults.set(expandedPanelHeight, forKey: Key.expandedPanelHeight) }
@@ -164,7 +170,8 @@ final class AppSettings: ObservableObject {
         fontSize = defaults.double(forKey: Key.fontSize, or: Default.fontSize)
         notchBackgroundColorHex = defaults.string(forKey: Key.notchBackgroundColorHex) ?? Default.notchBackgroundColorHex
         barExtraWidth = defaults.double(forKey: Key.barExtraWidth, or: Default.barExtraWidth)
-        barExtraHeight = defaults.double(forKey: Key.barExtraHeight, or: Default.barExtraHeight)
+        wordAreaHeight = defaults.double(forKey: Key.wordAreaHeight, or: Default.wordAreaHeight)
+        wordAnchorOffset = defaults.double(forKey: Key.wordAnchorOffset, or: Default.wordAnchorOffset)
         expandedPanelHeight = defaults.double(forKey: Key.expandedPanelHeight, or: Default.expandedPanelHeight)
         bottomCornerRadius = defaults.double(forKey: Key.bottomCornerRadius, or: Default.bottomCornerRadius)
         expandAnimationDuration = defaults.double(forKey: Key.expandAnimationDuration, or: Default.expandAnimationDuration)
@@ -188,7 +195,8 @@ final class AppSettings: ObservableObject {
         fontSize = Default.fontSize
         notchBackgroundColorHex = Default.notchBackgroundColorHex
         barExtraWidth = Default.barExtraWidth
-        barExtraHeight = Default.barExtraHeight
+        wordAreaHeight = Default.wordAreaHeight
+        wordAnchorOffset = Default.wordAnchorOffset
         expandedPanelHeight = Default.expandedPanelHeight
         bottomCornerRadius = Default.bottomCornerRadius
         expandAnimationDuration = Default.expandAnimationDuration

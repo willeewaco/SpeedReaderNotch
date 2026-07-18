@@ -17,6 +17,7 @@ final class RSVPEngine: ObservableObject {
     @Published private(set) var state: State = .idle
     @Published private(set) var currentIndex: Int = 0
     @Published private(set) var tokens: [WordToken] = []
+    @Published private(set) var chapterMarkers: [ChapterMarker] = []
 
     var currentToken: WordToken? {
         tokens.indices.contains(currentIndex) ? tokens[currentIndex] : nil
@@ -42,11 +43,28 @@ final class RSVPEngine: ObservableObject {
 
     // MARK: Content
 
-    func load(tokens: [WordToken], startingAt index: Int = 0) {
+    func load(tokens: [WordToken], markers: [ChapterMarker] = [], startingAt index: Int = 0) {
         stopTimer()
         self.tokens = tokens
+        self.chapterMarkers = markers
         currentIndex = min(max(0, index), max(0, tokens.count - 1))
         state = tokens.isEmpty ? .idle : .paused
+    }
+
+    // MARK: Chapters
+
+    /// Index into `chapterMarkers` of the chapter containing the current word.
+    var currentChapterIndex: Int? {
+        chapterMarkers.lastIndex { $0.tokenStart <= currentIndex }
+    }
+
+    var currentChapterTitle: String? {
+        currentChapterIndex.map { chapterMarkers[$0].title }
+    }
+
+    func jump(toChapter index: Int) {
+        guard chapterMarkers.indices.contains(index) else { return }
+        seek(to: chapterMarkers[index].tokenStart)
     }
 
     // MARK: Transport

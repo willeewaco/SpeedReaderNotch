@@ -142,6 +142,73 @@ final class EPUBParserTests: XCTestCase {
         XCTAssertEqual(parsed.chapters[1].paragraphs, ["Chapter two begins here."])
     }
 
+    func testChapterTitlesFromNavDocument() throws {
+        let parsed = try EPUBParser().parse(book: fixtureBook)
+        // ch1 is listed in nav.xhtml; ch2 isn't, so it falls back to its
+        // position when tokenized.
+        XCTAssertEqual(parsed.chapters[0].title, "Chapter One")
+        XCTAssertNil(parsed.chapters[1].title)
+
+        let (_, markers) = parsed.tokenizedContent()
+        XCTAssertEqual(markers.map(\.title), ["Chapter One", "Chapter 2"])
+    }
+
+    func testChapterTitlesFromNCX() throws {
+        // Rewrite the OPF without the EPUB 3 nav item, EPUB 2 style, and add toc.ncx.
+        try write("""
+        <?xml version="1.0"?>
+        <package xmlns="http://www.idpf.org/2007/opf" xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0">
+          <metadata><dc:title>Fixture Book</dc:title></metadata>
+          <manifest>
+            <item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+            <item id="ch2" href="ch2.xhtml" media-type="application/xhtml+xml"/>
+            <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+          </manifest>
+          <spine toc="ncx">
+            <itemref idref="ch1"/>
+            <itemref idref="ch2"/>
+          </spine>
+        </package>
+        """, to: "OEBPS/content.opf")
+
+        try write("""
+        <?xml version="1.0"?>
+        <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+          <navMap>
+            <navPoint id="n1" playOrder="1">
+              <navLabel><text>The Beginning</text></navLabel>
+              <content src="ch1.xhtml"/>
+            </navPoint>
+            <navPoint id="n2" playOrder="2">
+              <navLabel><text>The Middle</text></navLabel>
+              <content src="ch2.xhtml#start"/>
+            </navPoint>
+          </navMap>
+        </ncx>
+        """, to: "OEBPS/toc.ncx")
+
+        let parsed = try EPUBParser().parse(book: fixtureBook)
+        XCTAssertEqual(parsed.chapters.map(\.title), ["The Beginning", "The Middle"])
+    }
+
+    @MainActor
+    func testChapterJumping() throws {
+        let (tokens, markers) = try EPUBParser().parse(book: fixtureBook).tokenizedContent()
+        XCTAssertEqual(markers.count, 2)
+
+        let engine = RSVPEngine(settings: AppSettings(defaults: UserDefaults(suiteName: "ChapterJumpTests")!))
+        engine.load(tokens: tokens, markers: markers)
+
+        XCTAssertEqual(engine.currentChapterIndex, 0)
+        engine.jump(toChapter: 1)
+        XCTAssertEqual(engine.currentIndex, markers[1].tokenStart)
+        XCTAssertEqual(engine.currentChapterIndex, 1)
+        XCTAssertEqual(engine.currentToken?.text, "Chapter")
+
+        engine.jump(toChapter: 99)   // out of range: no-op
+        XCTAssertEqual(engine.currentChapterIndex, 1)
+    }
+
     func testDRMBookThrows() throws {
         try write("<encryption/>", to: "META-INF/encryption.xml")
         let scanned = LibraryScanner(searchURLs: [epubURL.deletingLastPathComponent()]).scan()

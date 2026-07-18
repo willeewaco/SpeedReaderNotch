@@ -18,16 +18,19 @@ struct EPUBParser: TextSource {
         }
         let opf = OPFDocument(data: opfData)
         let opfDirectory = opfURL.deletingLastPathComponent()
+        let tocTitles = TOC.titlesByFile(opf: opf, opfDirectory: opfDirectory)
 
         var chapters: [ParsedBook.Chapter] = []
         for href in opf.spineHrefs {
-            let chapterURL = URL(string: href, relativeTo: opfDirectory)?.absoluteURL
-                ?? opfDirectory.appendingPathComponent(href.removingPercentEncoding ?? href)
+            let chapterURL = resolve(href: href, against: opfDirectory)
             guard let data = try? Data(contentsOf: chapterURL) else { continue }
 
             let paragraphs = XHTMLText.paragraphs(from: data)
             if !paragraphs.isEmpty {
-                chapters.append(.init(title: nil, paragraphs: paragraphs))
+                chapters.append(.init(
+                    title: tocTitles[chapterURL.standardizedFileURL.path],
+                    paragraphs: paragraphs
+                ))
             }
         }
 
@@ -61,6 +64,136 @@ struct EPUBParser: TextSource {
             return opf
         }
         throw TextSourceError.malformed("no OPF package document found")
+    }
+}
+
+/// Resolve a (possibly percent-encoded, relative) manifest href to a file URL.
+private func resolve(href: String, against directory: URL) -> URL {
+    URL(string: href, relativeTo: directory)?.absoluteURL
+        ?? directory.appendingPathComponent(href.removingPercentEncoding ?? href)
+}
+
+// MARK: - Table of contents
+
+/// Chapter titles from the book's navigation document (EPUB 3) or toc.ncx
+/// (EPUB 2), keyed by the chapter file's standardized path.
+private enum TOC {
+
+    static func titlesByFile(opf: OPFDocument, opfDirectory: URL) -> [String: String] {
+        var pairs: [(href: String, title: String)] = []
+        var tocDirectory = opfDirectory
+
+        if let navHref = opf.navHref {
+            let navURL = resolve(href: navHref, against: opfDirectory)
+            tocDirectory = navURL.deletingLastPathComponent()
+            if let data = try? Data(contentsOf: navURL) {
+                pairs = NavLinkReader.links(from: data)
+            }
+        }
+        if pairs.isEmpty, let ncxHref = opf.ncxHref {
+            let ncxURL = resolve(href: ncxHref, against: opfDirectory)
+            tocDirectory = ncxURL.deletingLastPathComponent()
+            if let data = try? Data(contentsOf: ncxURL) {
+                pairs = NCXReader.links(from: data)
+            }
+        }
+
+        // First TOC entry per file wins: later entries for the same file are
+        // subsections (fragments) within the chapter.
+        var titles: [String: String] = [:]
+        for (href, title) in pairs where !title.isEmpty {
+            let file = href.components(separatedBy: "#")[0]
+            guard !file.isEmpty else { continue }
+            let key = resolve(href: file, against: tocDirectory).standardizedFileURL.path
+            if titles[key] == nil { titles[key] = title }
+        }
+        return titles
+    }
+
+    /// Pulls every `<a href>text</a>` out of an EPUB 3 nav document.
+    private final class NavLinkReader: NSObject, XMLParserDelegate {
+        private var pairs: [(String, String)] = []
+        private var currentHref: String?
+        private var buffer = ""
+
+        static func links(from data: Data) -> [(String, String)] {
+            let reader = NavLinkReader()
+            let parser = XMLParser(data: data)
+            parser.delegate = reader
+            parser.parse()
+            return reader.pairs
+        }
+
+        func parser(_ parser: XMLParser, didStartElement elementName: String,
+                    namespaceURI: String?, qualifiedName: String?,
+                    attributes: [String: String]) {
+            if elementName.lowercased() == "a" {
+                currentHref = attributes["href"]
+                buffer = ""
+            }
+        }
+
+        func parser(_ parser: XMLParser, foundCharacters string: String) {
+            if currentHref != nil { buffer += string }
+        }
+
+        func parser(_ parser: XMLParser, didEndElement elementName: String,
+                    namespaceURI: String?, qualifiedName: String?) {
+            guard elementName.lowercased() == "a", let href = currentHref else { return }
+            pairs.append((href, collapse(buffer)))
+            currentHref = nil
+        }
+    }
+
+    /// Pulls navPoint label/content pairs out of an EPUB 2 toc.ncx.
+    private final class NCXReader: NSObject, XMLParserDelegate {
+        private var pairs: [(String, String)] = []
+        private var buffer = ""
+        private var capturingText = false
+        private var pendingLabel: String?
+
+        static func links(from data: Data) -> [(String, String)] {
+            let reader = NCXReader()
+            let parser = XMLParser(data: data)
+            parser.delegate = reader
+            parser.parse()
+            return reader.pairs
+        }
+
+        func parser(_ parser: XMLParser, didStartElement elementName: String,
+                    namespaceURI: String?, qualifiedName: String?,
+                    attributes: [String: String]) {
+            switch localName(elementName) {
+            case "text":
+                capturingText = true
+                buffer = ""
+            case "content":
+                if let src = attributes["src"], let label = pendingLabel {
+                    pairs.append((src, label))
+                    pendingLabel = nil
+                }
+            default:
+                break
+            }
+        }
+
+        func parser(_ parser: XMLParser, foundCharacters string: String) {
+            if capturingText { buffer += string }
+        }
+
+        func parser(_ parser: XMLParser, didEndElement elementName: String,
+                    namespaceURI: String?, qualifiedName: String?) {
+            if localName(elementName) == "text" {
+                capturingText = false
+                pendingLabel = collapse(buffer)
+            }
+        }
+    }
+
+    private static func collapse(_ text: String) -> String {
+        text.components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
     }
 }
 
@@ -98,6 +231,10 @@ struct OPFDocument {
     private(set) var author: String?
     /// Chapter file hrefs (relative to the OPF), in reading order.
     private(set) var spineHrefs: [String] = []
+    /// EPUB 3 navigation document href, if declared.
+    private(set) var navHref: String?
+    /// EPUB 2 toc.ncx href, if declared.
+    private(set) var ncxHref: String?
 
     init(data: Data) {
         let reader = Reader()
@@ -114,6 +251,8 @@ struct OPFDocument {
             guard !item.properties.contains("nav") else { return nil }
             return item.href
         }
+        navHref = reader.manifest.values.first { $0.properties.contains("nav") }?.href
+        ncxHref = reader.manifest.values.first { $0.mediaType.contains("dtbncx") }?.href
     }
 
     private final class Reader: NSObject, XMLParserDelegate {
